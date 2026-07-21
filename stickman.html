@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>火柴人动画</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body {
+    background: #1a1a2e;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    min-height: 100vh;
+    font-family: 'Segoe UI', sans-serif;
+    overflow: hidden;
+  }
+  canvas { display: block; }
+  .controls {
+    margin-top: 20px;
+    display: flex;
+    gap: 12px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    padding: 10px 24px;
+    border: none;
+    border-radius: 8px;
+    font-size: 15px;
+    cursor: pointer;
+    background: #e94560;
+    color: #fff;
+    transition: all 0.2s;
+    font-weight: 600;
+  }
+  button:hover { background: #ff6b81; transform: translateY(-2px); }
+  button:active { transform: translateY(0); }
+  button.active { background: #0f3460; box-shadow: 0 0 12px #0f3460; }
+</style>
+</head>
+<body>
+<canvas id="canvas"></canvas>
+<div class="controls">
+  <button data-action="walk" class="active">走路</button>
+  <button data-action="run">跑步</button>
+  <button data-action="jump">跳跃</button>
+  <button data-action="wave">挥手</button>
+  <button data-action="dance">跳舞</button>
+  <button data-action="kick">踢腿</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const W = canvas.width = Math.min(800, window.innerWidth);
+const H = canvas.height = Math.min(600, window.innerHeight - 100);
+
+let action = 'walk';
+let t = 0;
+let trail = [];
+
+// --- 火柴人绘制 ---
+function stickman(x, y, s, angles) {
+  const {
+    headTilt = 0,
+    bodyTilt = 0,
+    armL_shoulder = -0.6,
+    armL_elbow = 0,
+    armR_shoulder = 0.6,
+    armR_elbow = 0,
+    legL_hip = 0.3,
+    legL_knee = 0,
+    legR_hip = -0.3,
+    legR_knee = 0,
+    bodyLen = 60,
+    armLen = 45,
+    legLen = 55,
+    forearmLen = 40,
+    shinLen = 40,
+    color = '#fff',
+    shadow = true,
+  } = angles;
+
+  const sc = s / 100;
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(sc, sc);
+
+  if (shadow) {
+    ctx.fillStyle = 'rgba(0,0,0,0.20)';
+    ctx.beginPath();
+    ctx.ellipse(0, 90, 28, 8, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 3.5;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  // 身体
+  const cx = 0, cy = -bodyLen / 2;
+  ctx.save();
+  ctx.rotate(bodyTilt);
+  ctx.beginPath();
+  ctx.moveTo(0, -bodyLen);
+  ctx.lineTo(0, bodyLen);
+  ctx.stroke();
+  ctx.restore();
+
+  // 头部
+  ctx.beginPath();
+  ctx.arc(0, -bodyLen - 12, 14, 0, Math.PI * 2);
+  ctx.stroke();
+  // 眼睛
+  const ex = headTilt * 4;
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(-5 + ex, -bodyLen - 15, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(5 + ex, -bodyLen - 15, 1.8, 0, Math.PI * 2);
+  ctx.fill();
+  // 微笑
+  ctx.beginPath();
+  ctx.arc(0, -bodyLen - 8, 4, 0.1, Math.PI - 0.1);
+  ctx.stroke();
+
+  // 左臂
+  const shoulderY = -bodyLen + 8;
+  ctx.beginPath();
+  ctx.moveTo(0, shoulderY);
+  const alx = Math.sin(armL_shoulder) * armLen;
+  const aly = shoulderY - Math.cos(armL_shoulder) * armLen;
+  ctx.lineTo(alx, aly);
+  const elx = alx + Math.sin(armL_elbow) * forearmLen;
+  const ely = aly - Math.cos(armL_elbow) * forearmLen;
+  ctx.lineTo(elx, ely);
+  ctx.stroke();
+
+  // 右臂
+  ctx.beginPath();
+  ctx.moveTo(0, shoulderY);
+  const arx = Math.sin(armR_shoulder) * armLen;
+  const ary = shoulderY - Math.cos(armR_shoulder) * armLen;
+  ctx.lineTo(arx, ary);
+  const erx = arx + Math.sin(armR_elbow) * forearmLen;
+  const ery = ary - Math.cos(armR_elbow) * forearmLen;
+  ctx.lineTo(erx, ery);
+  ctx.stroke();
+
+  // 左腿
+  const hipY = bodyLen;
+  ctx.beginPath();
+  ctx.moveTo(0, hipY);
+  const llx = Math.sin(legL_hip) * legLen;
+  const lly = hipY + Math.cos(legL_hip) * legLen;
+  ctx.lineTo(llx, lly);
+  const klx = llx + Math.sin(legL_knee) * shinLen;
+  const kly = lly + Math.cos(legL_knee) * shinLen;
+  ctx.lineTo(klx, kly);
+  ctx.stroke();
+
+  // 右腿
+  ctx.beginPath();
+  ctx.moveTo(0, hipY);
+  const rlx = Math.sin(legR_hip) * legLen;
+  const rly = hipY + Math.cos(legR_hip) * legLen;
+  ctx.lineTo(rlx, rly);
+  const krx = rlx + Math.sin(legR_knee) * shinLen;
+  const kry = rly + Math.cos(legR_knee) * shinLen;
+  ctx.lineTo(krx, kry);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// --- 粒子 ---
+const particles = [];
+function spawnParticle(x, y) {
+  const a = Math.random() * Math.PI * 2;
+  const sp = 1.5 + Math.random() * 3;
+  particles.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, color: '#e94560' });
+}
+
+// --- 获取角度 ---
+function getAngles() {
+  const T = t;
+  const cycle = (freq, min, max) => min + (max - min) * (Math.sin(T * freq) * 0.5 + 0.5);
+  const osc = (freq, amp) => Math.sin(T * freq) * amp;
+
+  switch (action) {
+    case 'walk':
+      return {
+        armL_shoulder: osc(5, 0.8) - 0.4,
+        armR_shoulder: osc(5, -0.8) + 0.4,
+        legL_hip: osc(5, -0.6),
+        legR_hip: osc(5, 0.6),
+        legL_knee: Math.abs(osc(5, 0.3)) * 2,
+        legR_knee: Math.abs(osc(5, -0.3)) * 2,
+        bodyTilt: osc(5, 0.06),
+        bodyLen: 60 + osc(10, 2),
+      };
+    case 'run':
+      return {
+        armL_shoulder: osc(8, 1.0) - 0.5,
+        armL_elbow: osc(8, -0.4) - 0.6,
+        armR_shoulder: osc(8, -1.0) + 0.5,
+        armR_elbow: osc(8, 0.4) + 0.6,
+        legL_hip: osc(8, -0.9),
+        legL_knee: osc(8, 0.5) + 0.3,
+        legR_hip: osc(8, 0.9),
+        legR_knee: osc(8, -0.5) + 0.3,
+        bodyTilt: osc(8, 0.1),
+        bodyLen: 58,
+      };
+    case 'jump': {
+      const jumpPhase = (T * 3) % (Math.PI * 2);
+      const air = jumpPhase < Math.PI ? Math.sin(jumpPhase) : 0;
+      const prep = jumpPhase > Math.PI * 1.6 && jumpPhase < Math.PI * 2;
+      return {
+        armL_shoulder: air > 0.1 ? -1.2 : (prep ? 0.2 : -0.4),
+        armR_shoulder: air > 0.1 ? 1.2 : (prep ? -0.2 : 0.4),
+        legL_hip: air > 0.1 ? -0.3 : (prep ? 0.8 : 0),
+        legR_hip: air > 0.1 ? 0.3 : (prep ? -0.8 : 0),
+        legL_knee: air > 0.1 ? 0.6 : (prep ? -0.5 : 0),
+        legR_knee: air > 0.1 ? -0.6 : (prep ? 0.5 : 0),
+        bodyLen: 58,
+        bodyTilt: air > 0.1 ? 0 : 0,
+        offsetY: -air * 130,
+      };
+    }
+    case 'wave':
+      return {
+        armL_shoulder: -0.5,
+        armR_shoulder: -2.6 + osc(10, 0.5),
+        armR_elbow: -1.8 + osc(10, 0.3),
+        legL_hip: 0.1,
+        legR_hip: -0.1,
+        bodyTilt: osc(10, 0.03),
+      };
+    case 'dance':
+      return {
+        armL_shoulder: osc(4, 1.5) - 0.3,
+        armL_elbow: osc(4, 1.0),
+        armR_shoulder: osc(4, -1.5) + 0.3,
+        armR_elbow: osc(4, -1.0),
+        legL_hip: osc(4, 0.8),
+        legL_knee: osc(4, 0.5),
+        legR_hip: osc(4, -0.8),
+        legR_knee: osc(4, -0.5),
+        bodyTilt: osc(4, 0.15),
+        bodyLen: 58 + osc(8, 4),
+      };
+    case 'kick':
+      return {
+        armL_shoulder: -0.8,
+        armR_shoulder: 0.8,
+        legL_hip: osc(6, 0.2),
+        legR_hip: (Math.sin(T * 3) > 0.5 ? -1.5 : 0.2),
+        legR_knee: (Math.sin(T * 3) > 0.5 ? -0.6 : 0),
+        bodyTilt: osc(3, 0.06),
+      };
+    default:
+      return {};
+  }
+}
+
+// --- 动画循环 ---
+function draw() {
+  ctx.fillStyle = '#1a1a2e';
+  ctx.fillRect(0, 0, W, H);
+
+  // 网格
+  ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+  ctx.lineWidth = 1;
+  for (let i = 0; i < W; i += 50) { ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, H); ctx.stroke(); }
+  for (let i = 0; i < H; i += 50) { ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(W, i); ctx.stroke(); }
+
+  // 光晕
+  const grd = ctx.createRadialGradient(W / 2, H / 2 - 50, 20, W / 2, H / 2 - 50, 300);
+  grd.addColorStop(0, 'rgba(233,69,96,0.08)');
+  grd.addColorStop(1, 'rgba(233,69,96,0)');
+  ctx.fillStyle = grd;
+  ctx.fillRect(0, 0, W, H);
+
+  const angles = getAngles();
+  const offsetY = angles.offsetY || 0;
+  delete angles.offsetY;
+
+  stickman(W / 2, H / 2 + 30 + offsetY, 100, angles);
+
+  // 拖尾
+  trail.push({ t, action, x: W / 2, y: H / 2 + 30 + offsetY, angles: { ...angles } });
+  if (trail.length > 5) trail.shift();
+  for (let i = 0; i < trail.length; i++) {
+    const tr = trail[i];
+    const alpha = (i / trail.length) * 0.15;
+    stickman(tr.x, tr.y, 100, { ...tr.angles, color: `rgba(233,69,96,${alpha})`, shadow: false });
+  }
+
+  // 粒子
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.05;
+    p.life -= 0.015;
+    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    ctx.fillStyle = `rgba(233,69,96,${p.life})`;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 标题
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.font = 'bold 24px "Segoe UI", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🔥 火柴人动画', W / 2, 40);
+
+  t += 0.05;
+  requestAnimationFrame(draw);
+}
+
+// --- 按钮 ---
+document.querySelectorAll('button').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('button').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    action = btn.dataset.action;
+    trail = [];
+    // 切换时生成粒子
+    for (let i = 0; i < 15; i++) spawnParticle(W / 2, H / 2);
+  });
+});
+
+// --- 响应式 ---
+window.addEventListener('resize', () => {
+  canvas.width = W;
+  canvas.height = H;
+});
+
+draw();
+</script>
+</body>
+</html>
